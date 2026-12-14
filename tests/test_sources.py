@@ -1,0 +1,239 @@
+"""Every source against mocked API responses: no network, no BigQuery."""
+import datetime as dt
+import json
+
+import pytest
+
+from bullion import sources  # noqa: F401
+from bullion.bq import with_meta
+from bullion.http import ApiError
+from bullion.source import SOURCES
+from bullion.sources import bing, clarity, meta_organic, tiktok_ads, tiktok_organic, tiktok_shop, vendor_export
+
+
+def by_name(tables):
+    return {t.name: t for t in tables}
+
+
+def check_schema(table):
+    cols = {c for c, _ in table.schema}
+    for r in table.rows:
+        extra = set(r) - cols
+        assert not extra, f"{table.name}: row has columns not in schema: {extra}"
+    if table.partition_field:
+        assert table.partition_field in cols
+
+
+def test_every_source_registered():
+    assert {"meta_organic", "clarity", "bing", "tiktok_ads", "tiktok_organic", "tiktok_shop",
+            "vendor_export"} <= set(SOURCES)
+
+
+def test_clarity(make_ctx, monkeypatch):
+    calls = []
+
+    def fake(method, url, params=None, headers=None, **kw):
+        calls.append(params)
+        dim = params.get("dimension1")
+        info = {"totalSessionCount": "120", "pagesPerSessionPercentage": 1.5}
+        if dim:
+            info[dim] = "/pdp" if dim == "URL" else "Mobile"
+        return [{"metricName": "Traffic", "information": [info]}]
+
+    monkeypatch.setattr(clarity, "request_json", fake)
+    ctx = make_ctx("clarity", {"token_secret": "clarity-token-acme"}, secrets={"clarity-token-acme": "t"})
+    (t,) = SOURCES["clarity"]().fetch(ctx)
+    assert len(calls) == 3  # stays well under Clarity's 10 requests a day
+    assert t.partitions == ["2026-12-13"]
+    assert {r["dimension"] for r in t.rows} == {"", "URL", "Device"}
+    assert any(r["dimension_value"] == "/pdp" and r["value"] == 120.0 for r in t.rows)
+    check_schema(t)
+
+
+def test_bing(make_ctx, monkeypatch):
+    def fake(method, url, params=None, **kw):
+        if url.endswith("GetRankAndTrafficStats"):
+            return {"d": [{"Clicks": 3, "Impressions": 40, "Date": "/Date(1765612800000-0800)/"}]}
+        return {"d": [{"Query": "sleep gummies", "Clicks": 2, "Impressions": 30, "AvgClickPosition": 4.1,
+                       "AvgImpressionPosition": 6.2, "Date": "/Date(1765612800000-0800)/"}]}
+
+    monkeypatch.setattr(bing, "request_json", fake)
+    ctx = make_ctx("bing", {"site_url": "https://acme.com/"}, secrets={"bing-webmaster-api-key": "k"})
+    t = by_name(SOURCES["bing"]().fetch(ctx))
+    assert t["bing_traffic_daily"].rows == [{"date": "2025-12-13", "clicks": 3, "impressions": 40}]
+    assert t["bing_queries"].rows[0]["query"] == "sleep gummies"
+    assert t["bing_pages"].rows[0]["page"] == "sleep gummies"
+    for table in t.values():
+        check_schema(table)
+        assert table.partition_field is None  # full history every call: replace whole
+
+
+def test_bing_date_parsing():
+    assert bing.parse_date("/Date(1399014000000-0700)/") == "2014-05-02"
+    assert bing.parse_date("nonsense") is None
+
+
+def test_tiktok_ads_pages_and_chunks(make_ctx, monkeypatch):
+    seen = []
+
+    def fake(method, url, params=None, headers=None, retry_if=None, **kw):
+        seen.append((params["start_date"], params["page"]))
+        assert json.loads(params["dimensions"]) == ["campaign_id", "stat_time_day"]
+        total = 2
+        return {"code": 0, "data": {"page_info": {"total_page": total}, "list": [
+            {"dimensions": {"campaign_id": 1, "stat_time_day": f"{params['start_date']} 00:00:00"},
+             "metrics": {"campaign_name": "Prospecting", "spend": "10.5", "impressions": "1000",
+                         "clicks": "20", "conversion": "2"}}]}}
+
+    monkeypatch.setattr(tiktok_ads, "request_json", fake)
+    ctx = make_ctx("tiktok_ads", {"advertiser_id": "123", "token_secret": "tt"}, secrets={"tt": "x"})
+    (t,) = SOURCES["tiktok_ads"]().fetch(ctx)
+    assert seen == [("2026-12-11", 1), ("2026-12-11", 2)]
+    assert t.rows[0]["spend"] == 10.5 and t.rows[0]["date"] == "2026-12-11"
+    assert t.partitions == ["2026-12-11", "2026-12-12", "2026-12-13"]
+    check_schema(t)
+
+
+def test_tiktok_ads_api_error(make_ctx, monkeypatch):
+    monkeypatch.setattr(tiktok_ads, "request_json", lambda *a, **k: {"code": 40001, "message": "bad token"})
+    ctx = make_ctx("tiktok_ads", {"advertiser_id": "123", "token_secret": "tt"}, secrets={"tt": "x"})
+    with pytest.raises(ApiError):
+        SOURCES["tiktok_ads"]().fetch(ctx)
+
+
+def test_tiktok_ads_requires_ids(make_ctx):
+    ctx = make_ctx("tiktok_ads", {"advertiser_id": "REPLACE_ME", "token_secret": "tt"})
+    with pytest.raises(ValueError, match="advertiser_id"):
+        SOURCES["tiktok_ads"]().fetch(ctx)
+
+
+def test_tiktok_organic(make_ctx, monkeypatch):
+    now = int(dt.datetime(2026, 12, 10, tzinfo=dt.timezone.utc).timestamp())
+    old = int(dt.datetime(2025, 1, 1, tzinfo=dt.timezone.utc).timestamp())
+    pages = iter([
+        {"videos": [{"item_id": "v1", "create_time": now, "video_views": 500, "likes": 40}],
+         "has_more": True, "cursor": "c2"},
+        {"videos": [{"item_id": "v0", "create_time": old, "video_views": 9}], "has_more": True, "cursor": "c3"},
+    ])
+
+    def fake(path, params, token):
+        if path == "business/get/":
+            return {"metrics": [{"date": "2026-12-12", "followers_count": 1000, "video_views": 300}]}
+        return next(pages)
+
+    monkeypatch.setattr(tiktok_organic, "tiktok_get", fake)
+    ctx = make_ctx("tiktok_organic", {"business_id": "b1", "token_secret": "tt"}, secrets={"tt": "x"})
+    t = by_name(SOURCES["tiktok_organic"]().fetch(ctx))
+    assert {(r["metric"], r["value"]) for r in t["account_daily"].rows} == {("followers_count", 1000.0),
+                                                                           ("video_views", 300.0)}
+    assert [r["video_id"] for r in t["videos"].rows] == ["v1"]  # stops at videos older than 90 days
+    for table in t.values():
+        check_schema(table)
+
+
+def test_tiktok_shop_signature_is_stable():
+    sig = tiktok_shop.sign("/x/y", {"b": "2", "a": "1", "sign": "ignored", "access_token": "ignored"}, "{}", "s3cret")
+    assert sig == tiktok_shop.sign("/x/y", {"a": "1", "b": "2"}, "{}", "s3cret")
+    assert len(sig) == 64
+
+
+def test_tiktok_shop(make_ctx, monkeypatch):
+    created = int(dt.datetime(2026, 12, 12, 15, tzinfo=dt.timezone.utc).timestamp())
+    responses = iter([
+        {"code": 0, "data": {"orders": [{"order_id": "o1", "create_time": created, "creator_username": "sam"}],
+                             "next_page_token": "p2"}},
+        {"code": 0, "data": {"orders": [], "next_page_token": ""}},
+    ])
+    sent = []
+
+    def fake(method, url, params=None, data=None, headers=None, **kw):
+        sent.append(params)
+        assert "x-tts-access-token" in headers
+        return next(responses)
+
+    monkeypatch.setattr(tiktok_shop, "request_json", fake)
+    ctx = make_ctx("tiktok_shop", {"app_key_secret": "k", "app_secret_secret": "s", "token_secret": "t",
+                                   "shop_cipher": "cph"}, secrets={"k": "key", "s": "secret", "t": "tok"})
+    (t,) = SOURCES["tiktok_shop"]().fetch(ctx)
+    assert t.rows[0]["order_id"] == "o1" and t.rows[0]["date"] == "2026-12-12"
+    assert sent[1]["page_token"] == "p2" and all("sign" in p for p in sent)
+    check_schema(t)
+
+
+def test_meta_organic_skips_retired_metrics(make_ctx, monkeypatch):
+    today = dt.date(2026, 12, 14)
+
+    def fake(method, url, params=None, retry_if=None, **kw):
+        metric = params.get("metric")
+        if params.get("fields") == "access_token":
+            return {"access_token": "page-token"}
+        if metric == "page_video_views":
+            raise ApiError("bad", 400, {"error": {"code": 100, "message": "retired"}})
+        if url.endswith("/posts"):
+            return {"data": [{"id": "p1", "created_time": "2026-12-12T10:00:00+0000", "message": "hi"},
+                             {"id": "old", "created_time": "2020-01-01T00:00:00+0000"}]}
+        if url.endswith("/media"):
+            return {"data": [{"id": "m1", "timestamp": "2026-12-12T10:00:00+0000", "media_product_type": "REELS"}]}
+        if url.endswith("/stories"):
+            return {"data": []}
+        if params.get("metric_type") == "total_value":
+            return {"data": [{"name": metric, "total_value": {"value": 5}}]}
+        if params.get("period") == "day":
+            return {"data": [{"name": metric, "values": [
+                {"value": {"paid": 2, "organic": 8} if metric == "page_media_view" else 10,
+                 "end_time": (today - dt.timedelta(days=i)).isoformat() + "T08:00:00+0000"} for i in range(6)]}]}
+        return {"data": [{"name": metric, "values": [{"value": 3}]}]}
+
+    monkeypatch.setattr(meta_organic, "request_json", fake)
+    ctx = make_ctx("meta_organic", {"fb_page_id": "123", "ig_user_id": "456"},
+                   secrets={"meta-system-user-token": "tok"})
+    t = by_name(SOURCES["meta_organic"]().fetch(ctx))
+    assert set(t) == {"fb_page_insights_daily", "fb_posts", "fb_post_insights", "ig_account_insights_daily",
+                      "ig_media", "ig_media_insights"}
+    fb = t["fb_page_insights_daily"]
+    assert {r["date"] for r in fb.rows} == {"2026-12-11", "2026-12-12", "2026-12-13"}
+    assert "page_video_views" not in {r["metric"] for r in fb.rows}
+    assert {r["breakdown"] for r in fb.rows if r["metric"] == "page_media_view"} == {"paid", "organic"}
+    assert [p["post_id"] for p in t["fb_posts"].rows] == ["p1"]
+    for table in t.values():
+        check_schema(table)
+
+
+def test_meta_organic_facebook_only(make_ctx, monkeypatch):
+    monkeypatch.setattr(meta_organic, "request_json",
+                        lambda *a, params=None, **k: {"access_token": "pt"} if params.get("fields") == "access_token"
+                        else {"data": []})
+    ctx = make_ctx("meta_organic", {"fb_page_id": "123"}, secrets={"meta-system-user-token": "tok"})
+    names = {t.name for t in SOURCES["meta_organic"]().fetch(ctx)}
+    assert names == {"fb_page_insights_daily", "fb_posts", "fb_post_insights"}
+
+
+def test_vendor_export(make_ctx, monkeypatch):
+    files = [("acme/reviews/2026-12.csv", "Review ID,Star Rating,Body\n1,5,Great\n2,2,\"Meh, ok\"\n"),
+             ("acme/reviews/extra.json", json.dumps([{"Review ID": 3, "Star Rating": 4, "tags": ["a"]}]))]
+    monkeypatch.setattr(vendor_export.VendorExport, "list_files", lambda self, uri: iter(files))
+    ctx = make_ctx("reviews", {"source": "vendor_export", "gcs_uri": "gs://b/acme/reviews/*"})
+    (t,) = SOURCES["vendor_export"]().fetch(ctx)
+    assert t.name == "reviews" and t.partition_field is None
+    assert {"review_id", "star_rating", "body", "tags", "_file", "_row"} <= {c for c, _ in t.schema}
+    assert t.rows[1]["body"] == "Meh, ok" and t.rows[2]["tags"] == '["a"]'
+    check_schema(t)
+
+
+def test_vendor_export_nothing_dropped_yet(make_ctx, monkeypatch):
+    monkeypatch.setattr(vendor_export.VendorExport, "list_files", lambda self, uri: iter([]))
+    ctx = make_ctx("salience", {"source": "vendor_export", "gcs_uri": "gs://b/acme/salience/*.csv"})
+    assert SOURCES["vendor_export"]().fetch(ctx) == []
+
+
+def test_vendor_export_uri():
+    assert vendor_export.split_uri("gs://bucket/a/b/*.csv") == ("bucket", "a/b/", "a/b/*.csv")
+    with pytest.raises(ValueError):
+        vendor_export.split_uri("s3://nope")
+
+
+def test_with_meta_adds_columns():
+    from bullion.source import TableData
+    t = with_meta(TableData("x", [("date", "DATE")], [{"date": "2026-12-13"}], "date"), "acme", "2026-12-14T00:00:00Z")
+    assert ("client_id", "STRING") in t.schema and t.rows[0]["client_id"] == "acme"
+    assert t.partition_list() == ["2026-12-13"]

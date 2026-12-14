@@ -1,0 +1,40 @@
+# SleepEQ (sleepeq.co). Replace every placeholder ID before running setup.
+slug: sleepeq
+name: SleepEQ
+timezone: America/Los_Angeles
+
+chatbot:
+  tool: claude
+  users:
+    - user:REPLACE_ME@sleepeq.co
+
+sources:
+  ga4:
+    property_id: "REPLACE_ME"
+  clarity:
+    token_secret: clarity-token-sleepeq
+  gsc: {}
+  bing:
+    site_url: https://sleepeq.co/
+  google_ads:
+    customer_id: "REPLACE_ME"
+  meta_ads: {}
+  merchant_center:
+    merchant_id: "REPLACE_ME"
+  shopify:
+    shop_name: REPLACE_ME
+    token_secret: shopify-token-sleepeq
+  subscriptions:
+    source: vendor_export
+    gcs_uri: gs://bullion-data-drops/sleepeq/subscriptions/*.csv
+  reviews:
+    source: vendor_export
+    gcs_uri: gs://bullion-data-drops/sleepeq/reviews/*.csv
+  klaviyo:
+    api_key_secret: klaviyo-key-sleepeq
+  meta_organic:
+    fb_page_id: "REPLACE_ME"
+    ig_user_id: "REPLACE_ME"
+  salience:
+    source: vendor_export
+    gcs_uri: gs://bullion-data-drops/sleepeq/salience/*.csv

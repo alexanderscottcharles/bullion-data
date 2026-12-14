@@ -1,0 +1,81 @@
+# Copy this file to clients/<slug>.yaml for a new client, then delete the sources
+# they don't use. A source left out is simply skipped everywhere: no dataset,
+# no transfer, no view.
+#
+# Secrets: any key ending in _secret names a secret in Google Secret Manager.
+# Create it with:  printf %s 'THE_VALUE' | gcloud secrets create THE_NAME --data-file=-
+
+slug: newclient                  # lowercase letters, digits, underscores; used in every dataset name
+name: New Client
+timezone: America/Los_Angeles     # used to bucket orders and events by local day
+
+# Google accounts (people or Google Groups) allowed to query this client's data
+# from their chatbot. They only ever see the <slug>_ai dataset.
+chatbot:
+  tool: claude                    # claude | chatgpt (informational)
+  users:
+    - user:someone@newclient.com
+    # - group:marketing@newclient.com
+
+sources:
+  # ---- Web analytics -------------------------------------------------------
+  ga4:                            # native BigQuery link, set up in GA4 Admin
+    property_id: "000000000"
+  clarity:                        # daily pull; API keeps only the last 1-3 days
+    token_secret: clarity-token-newclient
+
+  # ---- Search --------------------------------------------------------------
+  gsc: {}                         # bulk export, set up in Search Console settings
+  bing:
+    site_url: https://newclient.com/
+
+  # ---- Paid ads ------------------------------------------------------------
+  google_ads:                     # Data Transfer Service, created by setup/create_transfers.py
+    customer_id: "123-456-7890"
+  meta_ads: {}                    # Data Transfer Service, created in the console (OAuth)
+  tiktok_ads:
+    advertiser_id: "0000000000000000000"
+    token_secret: tiktok-ads-token-newclient
+
+  # ---- Product feed --------------------------------------------------------
+  merchant_center:
+    merchant_id: "000000000"
+
+  # ---- Commerce ------------------------------------------------------------
+  shopify:                        # all other marketplaces flow in through Shopify
+    shop_name: newclient          # the part before .myshopify.com
+    token_secret: shopify-token-newclient
+
+  # ---- Subscriptions and reviews (vendor TBD) --------------------------------
+  # Until a vendor is chosen, drop CSV or JSON exports in the GCS path and the
+  # vendor_export source loads them. Replace with a dedicated source later.
+  subscriptions:
+    source: vendor_export
+    gcs_uri: gs://bullion-data-drops/newclient/subscriptions/*.csv
+  reviews:
+    source: vendor_export
+    gcs_uri: gs://bullion-data-drops/newclient/reviews/*.csv
+
+  # ---- Email + SMS -----------------------------------------------------------
+  klaviyo:
+    api_key_secret: klaviyo-key-newclient   # read-only private API key
+
+  # ---- Organic social --------------------------------------------------------
+  meta_organic:
+    fb_page_id: "000000000000000"
+    ig_user_id: "17840000000000000"
+  tiktok_organic:
+    business_id: "000000000000000000"
+    token_secret: tiktok-organic-token-newclient
+
+  # ---- Affiliates + creators ---------------------------------------------------
+  tiktok_shop:
+    app_key_secret: tiktok-shop-app-key
+    app_secret_secret: tiktok-shop-app-secret
+    token_secret: tiktok-shop-token-newclient
+    shop_cipher: ""
+
+  # ---- AI visibility -----------------------------------------------------------
+  salience:
+    source: vendor_export
+    gcs_uri: gs://bullion-data-drops/newclient/salience/*.csv

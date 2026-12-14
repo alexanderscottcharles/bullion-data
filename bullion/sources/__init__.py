@@ -1,0 +1,2 @@
+"""Importing this package registers every source. Add new sources here."""
+from . import bing, clarity, meta_organic, tiktok_ads, tiktok_organic, tiktok_shop, vendor_export  # noqa: F401

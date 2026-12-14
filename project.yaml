@@ -1,0 +1,15 @@
+# Settings shared by every client. Per-client settings live in clients/<slug>.yaml.
+
+project_id: bullion-data     # the Google Cloud project that holds everything
+location: US                 # BigQuery location for every dataset; never mix locations
+region: us-central1          # where the nightly Cloud Run job runs
+
+# Secrets are stored in Google Secret Manager under these names unless a client
+# overrides them. Locally, an environment variable with the secret name in
+# UPPER_SNAKE_CASE (e.g. META_SYSTEM_USER_TOKEN) takes priority.
+default_secrets:
+  meta_organic: meta-system-user-token   # one Business Manager system user covers every client
+  bing: bing-webmaster-api-key           # one Bing key covers every site you've verified
+
+# How many days each nightly run re-pulls, so late-settling numbers get corrected.
+lookback_days: 7

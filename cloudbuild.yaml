@@ -1,0 +1,15 @@
+# Optional: redeploy the nightly job on every push to main.
+# Cloud Build > Triggers > Connect repository (GitHub bullion-data) > Create trigger
+# on branch ^main$ using this file. The trigger's service account needs Cloud Run Admin
+# and Service Account User on bullion-runner.
+steps:
+  - name: python:3.12-slim
+    entrypoint: bash
+    args: ["-c", "pip install -q -r requirements.txt pytest && python -m pytest -q"]
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args: ["run", "jobs", "deploy", "bullion-sources", "--source", ".", "--region", "us-central1",
+           "--service-account", "bullion-runner@$PROJECT_ID.iam.gserviceaccount.com",
+           "--task-timeout", "3600", "--max-retries", "1", "--memory", "1Gi"]
+options:
+  logging: CLOUD_LOGGING_ONLY
