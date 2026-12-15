@@ -23,7 +23,11 @@ from _common import is_placeholder, load_clients, load_project
 sys.path.insert(0, ".")
 from bullion.secrets import get_secret  # noqa: E402
 
-SHOPIFY_ASSETS = ["Orders", "Customers", "Products"]
+# Each needs the Shopify app scopes listed in Google's Shopify transfer docs.
+SHOPIFY_ASSETS = ["Orders", "OrderLineItems", "OrderTransactions", "Refunds", "Returns",
+                  "Customers", "Products", "ProductVariants", "Collections", "InventoryItems",
+                  "Locations", "FulfillmentOrders", "Fulfillments", "DraftOrders",
+                  "SellingPlanGroups", "DiscountsAutomaticBasic", "DiscountsCodeBxgy"]
 KLAVIYO_ASSETS = ["Campaigns", "Flows", "Metrics", "Events"]  # VERIFY names in the console's asset list
 
 
