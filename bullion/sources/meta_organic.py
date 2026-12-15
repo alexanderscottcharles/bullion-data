@@ -39,14 +39,14 @@ IG_DAILY_METRICS = ["reach", "follower_count"]
 IG_TOTAL_VALUE_METRICS = ["views", "accounts_engaged", "total_interactions", "likes", "comments",
                           "shares", "saves", "replies", "profile_links_taps"]
 IG_BREAKDOWN_METRICS = {  # daily totals split by content type / followers vs not
-    "views": ["media_product_type", "follower_type"],
+    "views": ["media_product_type", "follow_type"],
     "reach": ["media_product_type", "follow_type"],
     "total_interactions": ["media_product_type"],
 }
 IG_AUDIENCE = [  # (metric, timeframe or None) x breakdowns age, gender, country, city
     ("follower_demographics", None),
-    ("engaged_audience_demographics", "last_30_days"),
-    ("reached_audience_demographics", "last_30_days"),
+    ("engaged_audience_demographics", "this_month"),   # Meta allows this_week / this_month only
+    ("reached_audience_demographics", "this_month"),
 ]
 _COMMON = ["views", "reach", "likes", "comments", "shares", "saved", "total_interactions",
            "profile_visits", "profile_activity", "follows", "reposts", "facebook_views",
@@ -301,7 +301,7 @@ class MetaOrganic(Source):
         (metrics vary by media type, age and account, and Meta rejects the whole call)."""
         try:
             return graph(f"{media_id}/insights", {"metric": ",".join(metrics)}, token).get("data", [])
-        except Unavailable:
+        except (Unavailable, ApiError):  # e.g. facebook_views on a reel not crossposted to Facebook
             out = []
             for metric in metrics:
                 params = {"metric": metric}
@@ -309,7 +309,7 @@ class MetaOrganic(Source):
                     params["breakdown"] = "story_navigation_action_type"
                 try:
                     out += graph(f"{media_id}/insights", params, token).get("data", [])
-                except Unavailable:
+                except (Unavailable, ApiError):
                     continue
             return out
 

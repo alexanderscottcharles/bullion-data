@@ -1,5 +1,5 @@
 -- Who follows, reaches and engages with the Instagram account (latest snapshot).
--- audience = followers (all time) | engaged / reached (last 30 days);
+-- audience = follower (all time) | engaged / reached (this month so far);
 -- breakdown_type = age | gender | country | city. Meta hides this under 100 followers.
 SELECT
   REPLACE(REPLACE(metric, '_demographics', ''), '_audience', '') AS audience,
