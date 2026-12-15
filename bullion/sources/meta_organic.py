@@ -49,14 +49,16 @@ IG_AUDIENCE = [  # (metric, timeframe or None) x breakdowns age, gender, country
     ("reached_audience_demographics", "this_month"),
 ]
 _COMMON = ["views", "reach", "likes", "comments", "shares", "saved", "total_interactions",
-           "profile_visits", "profile_activity", "follows", "reposts", "facebook_views",
+           "profile_visits", "profile_activity", "follows", "reposts",
            "total_views", "total_likes", "total_comments"]
+# Only exist when the post was shared to Facebook too; asked for separately so a miss
+# doesn't make every other metric fall back to one call each.
+IG_CROSSPOST_METRICS = ["facebook_views", "crossposted_views"]
 IG_MEDIA_METRICS = {
     "FEED": _COMMON,
-    "REELS": _COMMON + ["ig_reels_avg_watch_time", "ig_reels_video_view_total_time",
-                        "reels_skip_rate", "crossposted_views"],
+    "REELS": _COMMON + ["ig_reels_avg_watch_time", "ig_reels_video_view_total_time", "reels_skip_rate"],
     "STORY": ["views", "reach", "replies", "shares", "total_interactions", "navigation",
-              "profile_visits", "profile_activity", "follows", "facebook_views"],
+              "profile_visits", "profile_activity", "follows"],
 }
 RETRYABLE = {1, 2, 4, 17, 32, 341, 613, 80000, 80001, 80002, 80003, 80004, 80005, 80014}
 
@@ -284,7 +286,13 @@ class MetaOrganic(Source):
                           "thumbnail_url": m.get("thumbnail_url") or (m.get("media_url") if m.get("media_type") == "IMAGE" else None),
                           "snapshot_date": today.isoformat()})
             metrics = IG_MEDIA_METRICS.get(m.get("media_product_type") or "FEED", IG_MEDIA_METRICS["FEED"])
-            for series in self._media_insights(m["id"], metrics, token):
+            series_list = self._media_insights(m["id"], metrics, token)
+            try:
+                series_list += graph(f"{m['id']}/insights", {"metric": ",".join(IG_CROSSPOST_METRICS)},
+                                     token).get("data", [])
+            except (Unavailable, ApiError):
+                pass  # not shared to Facebook
+            for series in series_list:
                 vals = series.get("values") or [{"value": (series.get("total_value") or {}).get("value")}]
                 insights += [{"media_id": m["id"], "metric": series.get("name"), "breakdown": b, "value": v,
                               "snapshot_date": today.isoformat()} for b, v in flatten(vals[0].get("value"))]
