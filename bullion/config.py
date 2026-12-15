@@ -36,8 +36,11 @@ class Client:
     sources: dict  # source key -> settings dict
 
     def dataset_for(self, key: str) -> str:
+        settings = self.sources.get(key) or {}
+        if settings.get("dataset"):  # a product that names its own dataset (Search Console)
+            return settings["dataset"]
         if key == "ga4":
-            return f"analytics_{self.sources['ga4']['property_id']}"
+            return f"analytics_{settings['property_id']}"
         return f"{self.slug}_{key}"
 
     @property

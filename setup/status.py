@@ -15,7 +15,7 @@ from _common import CATALOG, is_placeholder, load_clients, load_project, path_fo
 MANUAL = {
     "ga4": "GA4 Admin > Product links > BigQuery links > Link to {project}, location {location}, daily export on. "
            "Then put the property ID in clients/{slug}.yaml.",
-    "gsc": "Search Console (needs Owner) > Settings > Bulk data export: project {project}, dataset {slug}_gsc, "
+    "gsc": "Search Console (needs Owner) > Settings > Bulk data export: project {project}, dataset searchconsole_{slug} (type '{slug}' after the fixed searchconsole_ prefix), "
            "location {location}.",
     "meta_ads": "Cloud console > BigQuery > Data transfers > Create > Facebook Ads, target {slug}_meta_ads, "
                 "select every object. Calendar reminder: reauthorize every 50 days.",

@@ -25,7 +25,8 @@ sources:
     token_secret: clarity-token-newclient
 
   # ---- Search --------------------------------------------------------------
-  gsc: {}                         # bulk export, set up in Search Console settings
+  gsc:                            # bulk export, set up in Search Console settings
+    dataset: searchconsole_newclient   # Search Console requires the searchconsole_ prefix
   bing:
     site_url: https://newclient.com/
 

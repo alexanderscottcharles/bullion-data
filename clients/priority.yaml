@@ -13,7 +13,8 @@ sources:
     property_id: "REPLACE_ME"
   clarity:
     token_secret: clarity-token-priority
-  gsc: {}
+  gsc:
+    dataset: searchconsole_priority   # Search Console requires the searchconsole_ prefix
   bing:
     site_url: https://REPLACE_ME/
   google_ads:
