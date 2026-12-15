@@ -24,7 +24,7 @@ gcloud services enable bigquery.googleapis.com bigquerydatatransfer.googleapis.c
 echo "==> Service account for the nightly job"
 gcloud iam service-accounts describe "${JOB_SA}" >/dev/null 2>&1 || \
   gcloud iam service-accounts create bullion-runner --display-name "Bullion nightly sources job"
-for ROLE in roles/bigquery.dataEditor roles/bigquery.jobUser roles/secretmanager.secretAccessor \
+for ROLE in roles/bigquery.dataEditor roles/bigquery.jobUser roles/secretmanager.secretAccessor roles/secretmanager.secretVersionAdder \
             roles/storage.objectViewer roles/run.invoker; do
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" --member="serviceAccount:${JOB_SA}" \
     --role="${ROLE}" --condition=None >/dev/null

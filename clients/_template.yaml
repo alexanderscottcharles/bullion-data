@@ -67,14 +67,16 @@ sources:
     fb_page_id: "000000000000000"
     ig_user_id: "17840000000000000"
   tiktok_organic:
-    business_id: "000000000000000000"
-    token_secret: tiktok-organic-token-newclient
+    business_id: "000000000000000000"   # printed by setup/tiktok_auth.py organic
+    app_id: "REPLACE_ME"                # TikTok for Business developer app
+    app_secret_secret: tiktok-business-app-secret
+    refresh_token_secret: tiktok-organic-refresh-newclient
 
   # ---- Affiliates + creators ---------------------------------------------------
   tiktok_shop:
     app_key_secret: tiktok-shop-app-key
     app_secret_secret: tiktok-shop-app-secret
-    token_secret: tiktok-shop-token-newclient
+    refresh_token_secret: tiktok-shop-refresh-newclient
     shop_cipher: ""
 
   # ---- AI visibility -----------------------------------------------------------

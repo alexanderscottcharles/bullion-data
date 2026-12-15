@@ -1,8 +1,13 @@
 """Organic TikTok: account metrics by day, plus every recent video with its lifetime stats.
 
 Uses the TikTok API for Business Accounts API (v1.3), which only covers Business and
-Creator accounts. Auth: a TikTok Accounts access token for the client's business account.
-TikTok doesn't return the current day, so the window ends yesterday.
+Creator accounts. TikTok doesn't return the current day, so the window ends yesterday.
+
+Auth: access tokens last 24 hours and refresh tokens a year, so every run renews the
+access token from the stored refresh token (bullion/tokens.py). Settings: business_id,
+app_id, app_secret_secret, refresh_token_secret. Get the first refresh token with
+`python setup/tiktok_auth.py organic <slug>`. If the account isn't re-authorized within
+a year, the refresh token dies and the helper has to be run again.
 
 VERIFY on first run: field names below follow TikTok's Accounts API docs as published
 by several connectors; if TikTok rejects one, remove it from the lists. Note that a
@@ -14,8 +19,24 @@ import datetime as dt
 import json
 import logging
 
+from ..http import ApiError, request_json
 from ..source import Context, Source, TableData, register
-from .tiktok_ads import tiktok_get
+from ..tokens import renew
+from .tiktok_ads import BASE, tiktok_get
+
+REFRESH_URL = f"{BASE}/tt_user/oauth2/refresh_token/"  # VERIFY against TikTok's Accounts API auth docs
+
+
+def refresher(app_id: str, app_secret: str):
+    def refresh(refresh_token: str):
+        body = request_json("POST", REFRESH_URL, json={"client_id": app_id, "client_secret": app_secret,
+                                                       "grant_type": "refresh_token", "refresh_token": refresh_token})
+        if body.get("code") != 0:
+            raise ApiError(f"TikTok token refresh failed: {body.get('code')} {body.get('message')}. "
+                           f"Run setup/tiktok_auth.py organic again.", body=body)
+        data = body.get("data") or {}
+        return data["access_token"], data.get("refresh_token")
+    return refresh
 
 log = logging.getLogger(__name__)
 
@@ -36,8 +57,8 @@ def _f(v):
 @register("tiktok_organic")
 class TikTokOrganic(Source):
     def fetch(self, ctx: Context) -> list[TableData]:
-        ctx.require("business_id")
-        token = ctx.secret("token_secret")
+        ctx.require("business_id", "app_id")
+        token = renew(ctx, refresher(ctx.settings["app_id"], ctx.secret("app_secret_secret")))
         biz = ctx.settings["business_id"]
         since = max(ctx.since, ctx.until - dt.timedelta(days=MAX_RANGE_DAYS - 1))
 

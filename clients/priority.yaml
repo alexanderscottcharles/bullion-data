@@ -21,8 +21,8 @@ sources:
     customer_id: "REPLACE_ME"
   meta_ads: {}
   tiktok_ads:
-    advertiser_id: "REPLACE_ME"
-    token_secret: tiktok-ads-token-priority
+    advertiser_id: "REPLACE_ME"         # printed by setup/tiktok_auth.py ads
+    token_secret: tiktok-ads-token-priority  # ads tokens don't expire
   merchant_center:
     merchant_id: "REPLACE_ME"
   shopify:
@@ -41,12 +41,14 @@ sources:
     fb_page_id: "REPLACE_ME"
     ig_user_id: "REPLACE_ME"
   tiktok_organic:
-    business_id: "REPLACE_ME"
-    token_secret: tiktok-organic-token-priority
+    business_id: "REPLACE_ME"           # printed by setup/tiktok_auth.py organic
+    app_id: "REPLACE_ME"                # TikTok for Business developer app
+    app_secret_secret: tiktok-business-app-secret
+    refresh_token_secret: tiktok-organic-refresh-priority
   tiktok_shop:
     app_key_secret: tiktok-shop-app-key
     app_secret_secret: tiktok-shop-app-secret
-    token_secret: tiktok-shop-token-priority
+    refresh_token_secret: tiktok-shop-refresh-priority
     shop_cipher: "REPLACE_ME"
   salience:
     source: vendor_export

@@ -3,7 +3,9 @@
 Shopify covers TikTok Shop *orders*; it doesn't carry creator attribution or commission.
 Access needs an app in TikTok Shop Partner Center (US: partner.us.tiktokshop.com) with
 affiliate scopes, authorized by the client's shop. Settings: app_key_secret,
-app_secret_secret, token_secret (shop access token), shop_cipher.
+app_secret_secret, refresh_token_secret, shop_cipher. Access tokens last about 7 days,
+so every run renews one from the stored refresh token (bullion/tokens.py). Get the first
+refresh token and the shop_cipher with `python setup/tiktok_auth.py shop <slug>`.
 
 VERIFY before relying on it: TikTok Shop versions its endpoints by date. Set
 `orders_path` in the client's YAML to the current "search affiliate orders" path for
@@ -20,9 +22,24 @@ import time
 
 from ..http import ApiError, request_json
 from ..source import Context, Source, TableData, register
+from ..tokens import renew
 
 BASE = "https://open-api.tiktokglobalshop.com"
 DEFAULT_ORDERS_PATH = "/affiliate_seller/202410/orders/search"  # VERIFY in Partner Center docs
+AUTH_BASE = "https://auth.tiktok-shops.com/api/v2/token"
+
+
+def refresher(app_key: str, app_secret: str):
+    def refresh(refresh_token: str):
+        body = request_json("GET", f"{AUTH_BASE}/refresh", params={
+            "app_key": app_key, "app_secret": app_secret, "refresh_token": refresh_token,
+            "grant_type": "refresh_token"})
+        if body.get("code") != 0:
+            raise ApiError(f"TikTok Shop token refresh failed: {body.get('code')} {body.get('message')}. "
+                           f"Run setup/tiktok_auth.py shop again.", body=body)
+        data = body.get("data") or {}
+        return data["access_token"], data.get("refresh_token")
+    return refresh
 
 
 def sign(path: str, params: dict, body: str, app_secret: str) -> str:
@@ -45,7 +62,7 @@ class TikTokShop(Source):
         ctx.require("shop_cipher")
         app_key = ctx.secret("app_key_secret")
         app_secret = ctx.secret("app_secret_secret")
-        token = ctx.secret("token_secret")
+        token = renew(ctx, refresher(app_key, app_secret))
         path = ctx.settings.get("orders_path", DEFAULT_ORDERS_PATH)
 
         start = int(dt.datetime.combine(ctx.since, dt.time(), dt.timezone.utc).timestamp())

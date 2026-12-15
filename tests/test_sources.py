@@ -122,11 +122,16 @@ def test_tiktok_organic(make_ctx, monkeypatch):
         return next(pages)
 
     monkeypatch.setattr(tiktok_organic, "tiktok_get", fake)
-    ctx = make_ctx("tiktok_organic", {"business_id": "b1", "token_secret": "tt"}, secrets={"tt": "x"})
+    refreshed = []
+    monkeypatch.setattr(tiktok_organic, "refresher",
+                        lambda app_id, secret: lambda rt: (refreshed.append(rt) or ("fresh", rt)))
+    ctx = make_ctx("tiktok_organic", {"business_id": "b1", "app_id": "a1", "app_secret_secret": "as",
+                                      "refresh_token_secret": "rt"}, secrets={"as": "x", "rt": "r1"})
     t = by_name(SOURCES["tiktok_organic"]().fetch(ctx))
     assert {(r["metric"], r["value"]) for r in t["account_daily"].rows} == {("followers_count", 1000.0),
                                                                            ("video_views", 300.0)}
     assert [r["video_id"] for r in t["videos"].rows] == ["v1"]  # stops at videos older than 90 days
+    assert refreshed == ["r1"]  # access token renewed from the stored refresh token
     for table in t.values():
         check_schema(table)
 
@@ -152,8 +157,9 @@ def test_tiktok_shop(make_ctx, monkeypatch):
         return next(responses)
 
     monkeypatch.setattr(tiktok_shop, "request_json", fake)
-    ctx = make_ctx("tiktok_shop", {"app_key_secret": "k", "app_secret_secret": "s", "token_secret": "t",
-                                   "shop_cipher": "cph"}, secrets={"k": "key", "s": "secret", "t": "tok"})
+    monkeypatch.setattr(tiktok_shop, "refresher", lambda key, secret: lambda rt: ("tok", rt))
+    ctx = make_ctx("tiktok_shop", {"app_key_secret": "k", "app_secret_secret": "s", "refresh_token_secret": "t",
+                                   "shop_cipher": "cph"}, secrets={"k": "key", "s": "secret", "t": "rtok"})
     (t,) = SOURCES["tiktok_shop"]().fetch(ctx)
     assert t.rows[0]["order_id"] == "o1" and t.rows[0]["date"] == "2026-12-12"
     assert sent[1]["page_token"] == "p2" and all("sign" in p for p in sent)
