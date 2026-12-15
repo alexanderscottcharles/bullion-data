@@ -30,12 +30,16 @@ KLAVIYO_ASSETS = ["Campaigns", "Flows", "Metrics", "Events"]  # VERIFY names in 
 def transfer_params(project, client, key, settings):
     """Return (data_source, params) or None if this source isn't a transfer we create."""
     if key == "shopify":
-        if is_placeholder(settings.get("shop_name")):
-            return "skip", "fill in shop_name"
+        # Shopify Dev Dashboard apps give a client ID + client secret (no static token);
+        # the connector exchanges them for short-lived tokens itself.
+        if is_placeholder(settings.get("shop_name")) or is_placeholder(settings.get("client_id")):
+            return "skip", "fill in shop_name and client_id"
         return "shopify", {
             "assets": SHOPIFY_ASSETS,
             "connector.shopName": settings["shop_name"],
-            "connector.authentication.accessToken": get_secret(settings["token_secret"], project.project_id),
+            "connector.authentication.oauth.clientId": settings["client_id"],
+            "connector.authentication.oauth.clientSecret": get_secret(settings["client_secret_secret"],
+                                                                      project.project_id),
         }
     if key == "klaviyo":
         return "klaviyo", {

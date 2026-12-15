@@ -26,7 +26,8 @@ sources:
     merchant_id: "REPLACE_ME"
   shopify:
     shop_name: REPLACE_ME
-    token_secret: shopify-token-priority
+    client_id: "REPLACE_ME"
+    client_secret_secret: shopify-client-secret-priority
   subscriptions:
     source: vendor_export
     gcs_uri: gs://bullion-data-drops/priority/subscriptions/*.csv

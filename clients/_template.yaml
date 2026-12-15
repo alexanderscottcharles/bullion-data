@@ -44,7 +44,8 @@ sources:
   # ---- Commerce ------------------------------------------------------------
   shopify:                        # all other marketplaces flow in through Shopify
     shop_name: newclient          # the part before .myshopify.com
-    token_secret: shopify-token-newclient
+    client_id: "REPLACE_ME"     # Shopify Dev Dashboard app > Settings > Client ID
+    client_secret_secret: shopify-client-secret-newclient
 
   # ---- Subscriptions and reviews (vendor TBD) --------------------------------
   # Until a vendor is chosen, drop CSV or JSON exports in the GCS path and the
