@@ -14,7 +14,7 @@ CATALOG = {
     "gsc":             ("Search",               "native"),
     "bing":            ("Search",               "job"),
     "google_ads":      ("Paid ads",             "transfer"),
-    "meta_ads":        ("Paid ads",             "transfer"),
+    "meta_ads":        ("Paid ads",             "job"),
     "tiktok_ads":      ("Paid ads",             "job"),
     "merchant_center": ("Product feed",         "transfer"),
     "shopify":         ("Commerce",             "transfer"),

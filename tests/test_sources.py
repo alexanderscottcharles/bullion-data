@@ -195,7 +195,8 @@ def test_meta_organic_skips_retired_metrics(make_ctx, monkeypatch):
                    secrets={"meta-system-user-token": "tok"})
     t = by_name(SOURCES["meta_organic"]().fetch(ctx))
     assert set(t) == {"fb_page_insights_daily", "fb_posts", "fb_post_insights", "ig_account_insights_daily",
-                      "ig_media", "ig_media_insights"}
+                      "ig_account_breakdowns_daily", "ig_audience", "ig_media", "ig_media_insights", "ig_comments"}
+    assert t["fb_posts"].rows[0]["created_time"] == "2026-12-12T10:00:00+00:00"  # BigQuery-friendly offset
     fb = t["fb_page_insights_daily"]
     assert {r["date"] for r in fb.rows} == {"2026-12-11", "2026-12-12", "2026-12-13"}
     assert "page_video_views" not in {r["metric"] for r in fb.rows}
@@ -279,5 +280,50 @@ def test_gsc_api(make_ctx):
     assert len(t["gsc_query_page_daily"].rows) == 3  # one request per day in the window
     assert "https%3A%2F%2Fsleepeq.co%2F" in src.http.bodies[0][0]
     assert all(b["type"] == "web" for _, b in src.http.bodies)
+    for table in t.values():
+        check_schema(table)
+
+
+def test_meta_ads(make_ctx, monkeypatch):
+    calls = []
+
+    def fake(method, url, params=None, retry_if=None, **kw):
+        calls.append((url, params))
+        if url.endswith("/insights") and "breakdowns" in params:
+            if params["breakdowns"] == "impression_device":
+                raise ApiError("bad", 400, {"error": {"code": 100, "message": "nope"}})
+            dims = params["breakdowns"].split(",")
+            return {"data": [dict({d: f"{d}-x" for d in dims}, date_start="2026-12-12", ad_id="a1", spend="5",
+                                  actions=[{"action_type": "omni_purchase", "value": "1"}])]}
+        if url.endswith("/insights"):
+            return {"data": [{"date_start": "2026-12-12", "ad_id": "a1", "ad_name": "Hook A", "campaign_id": "c1",
+                              "spend": "10.5", "impressions": "1000", "inline_link_clicks": "20",
+                              "actions": [{"action_type": "omni_purchase", "value": "2", "7d_click": "2"},
+                                          {"action_type": "link_click", "value": "20"}],
+                              "action_values": [{"action_type": "omni_purchase", "value": "84"}],
+                              "purchase_roas": [{"action_type": "omni_purchase", "value": "8"}],
+                              "video_play_actions": [{"action_type": "video_view", "value": "300"}]}]}
+        if url.endswith("/ads"):
+            return {"data": [{"id": "a1", "name": "Hook A", "creative": {"id": "cr1"},
+                              "created_time": "2026-12-01T10:00:00-0800"}]}
+        if url.endswith("/adcreatives"):
+            return {"data": [{"id": "cr1", "body": "Sleep better", "object_story_spec":
+                              {"link_data": {"link": "https://sleepeq.co/x"}}}]}
+        if url.endswith("/adsets"):
+            return {"data": [{"id": "s1", "targeting": {"age_min": 25}}]}
+        return {"data": [{"id": "c1", "name": "Prospecting"}]}
+
+    monkeypatch.setattr(meta_organic, "request_json", fake)
+    ctx = make_ctx("meta_ads", {"account_id": "123"}, secrets={"meta-system-user-token": "tok"})
+    t = by_name(SOURCES["meta_ads"]().fetch(ctx))
+    ins = t["ad_insights_daily"]
+    row = ins.rows[0]
+    assert row["spend"] == 10.5 and row["purchases"] == 2 and row["purchase_value"] == 84 and row["video_plays"] == 300
+    assert len(ins.partitions) >= 28  # always re-pulls the attribution window
+    assert {r["kind"] for r in t["ad_actions_daily"].rows} == {"count", "value"}
+    assert {r["breakdown"] for r in t["ad_breakdowns_daily"].rows} == {"age_gender", "country", "placement"}
+    assert t["ads"].rows[0]["creative_id"] == "cr1" and t["ads"].rows[0]["created_time"].endswith("-08:00")
+    assert t["creatives"].rows[0]["link_url_resolved"] == "https://sleepeq.co/x"
+    assert all(u.split("/v")[-1].split("/")[1] == "act_123" for u, _ in calls)
     for table in t.values():
         check_schema(table)

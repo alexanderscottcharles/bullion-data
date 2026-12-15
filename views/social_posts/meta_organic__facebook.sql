@@ -14,5 +14,6 @@ WITH latest AS (
 SELECT 'facebook' AS platform, p.post_id, p.created_time AS posted_at, p.status_type AS post_type,
        p.message AS caption, p.permalink_url AS url, s.views, s.viewers,
        CAST(NULL AS FLOAT64) AS likes, CAST(NULL AS FLOAT64) AS comments,
-       CAST(p.shares AS FLOAT64) AS shares, CAST(NULL AS FLOAT64) AS saves, s.clicks
+       CAST(p.shares AS FLOAT64) AS shares, CAST(NULL AS FLOAT64) AS saves, s.clicks,
+       CAST(NULL AS FLOAT64) AS follows, CAST(NULL AS FLOAT64) AS profile_visits, CAST(NULL AS FLOAT64) AS avg_watch_seconds, CAST(NULL AS FLOAT64) AS skip_rate
 FROM latest p LEFT JOIN stats s USING (post_id)

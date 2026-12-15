@@ -19,7 +19,8 @@ sources:
     site_url: https://REPLACE_ME/
   google_ads:
     customer_id: "REPLACE_ME"
-  meta_ads: {}
+  meta_ads:
+    account_id: "REPLACE_ME"           # Ads Manager > account dropdown, digits (act_ optional)
   tiktok_ads:
     advertiser_id: "REPLACE_ME"         # printed by setup/tiktok_auth.py ads
     token_secret: tiktok-ads-token-priority  # ads tokens don't expire

@@ -33,7 +33,8 @@ sources:
   # ---- Paid ads ------------------------------------------------------------
   google_ads:                     # Data Transfer Service, created by setup/create_transfers.py
     customer_id: "123-456-7890"
-  meta_ads: {}                    # Data Transfer Service, created in the console (OAuth)
+  meta_ads:                       # nightly job via Marketing API, same system user token as meta_organic
+    account_id: "REPLACE_ME"           # assign the ad account to the system user (view performance)
   tiktok_ads:
     advertiser_id: "0000000000000000000"
     token_secret: tiktok-ads-token-newclient

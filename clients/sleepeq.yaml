@@ -19,7 +19,8 @@ sources:
     site_url: https://sleepeq.co/
   google_ads:
     customer_id: "REPLACE_ME"
-  meta_ads: {}
+  meta_ads:
+    account_id: "REPLACE_ME"           # Ads Manager > account dropdown, digits (act_ optional)
   merchant_center:
     merchant_id: "REPLACE_ME"
   shopify:
