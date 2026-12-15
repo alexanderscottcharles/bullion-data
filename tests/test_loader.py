@@ -45,6 +45,15 @@ def test_partition_overwrite_and_clearing_empty_days():
     assert len(fake.queries) == 1 and "DELETE" in fake.queries[0]  # 12-11 had no rows: cleared, not duplicated
 
 
+def test_backfill_uses_one_delete_and_one_append():
+    fake = FakeBQ()
+    days = [(dt.date(2025, 1, 1) + dt.timedelta(days=i)).isoformat() for i in range(365)]
+    t = TableData("daily", [("date", "DATE"), ("v", "INT64")], [{"date": d, "v": 1} for d in days[::2]], "date", days)
+    bqmod.load(fake, "p", "ds", t)
+    assert fake.loads == [("p.ds.daily", 183, "WRITE_APPEND")]
+    assert len(fake.queries) == 1 and "UNNEST" in fake.queries[0]
+
+
 def test_unpartitioned_table_replaced_whole():
     fake = FakeBQ()
     bqmod.load(fake, "p", "ds", TableData("ref", [("a", "STRING")], [{"a": "x"}]))

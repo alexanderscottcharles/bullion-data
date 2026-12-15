@@ -33,6 +33,9 @@ def with_meta(table: TableData, client_id: str, loaded_at: str) -> TableData:
     return TableData(table.name, schema, rows, table.partition_field, table.partitions)
 
 
+BULK_PARTITIONS = 31
+
+
 def load(bq, project_id: str, dataset_id: str, table: TableData) -> int:
     """Overwrite the table's listed partitions (or the whole table) with its rows."""
     from google.cloud import bigquery
@@ -44,10 +47,10 @@ def load(bq, project_id: str, dataset_id: str, table: TableData) -> int:
         t.time_partitioning = tp
     bq.create_table(t, exists_ok=True)
 
-    def job_config():
+    def job_config(disposition="WRITE_TRUNCATE"):
         return bigquery.LoadJobConfig(
             schema=_schema(table.schema),
-            write_disposition="WRITE_TRUNCATE",
+            write_disposition=disposition,
             time_partitioning=tp,
             # let a source add columns later without breaking older partitions
             schema_update_options=[bigquery.SchemaUpdateOption.ALLOW_FIELD_ADDITION] if tp else None,
@@ -57,10 +60,23 @@ def load(bq, project_id: str, dataset_id: str, table: TableData) -> int:
         bq.load_table_from_json(table.rows, table_id, job_config=job_config()).result()
         return len(table.rows)
 
+    parts = table.partition_list()
+    if len(parts) > BULK_PARTITIONS:
+        # Backfills: one delete + one append instead of a load job per day (faster, and
+        # stays far under BigQuery's per-table daily load-job limit).
+        bq.query(f"DELETE FROM `{table_id}` WHERE {table.partition_field} IN UNNEST(@d)",
+                 job_config=bigquery.QueryJobConfig(query_parameters=[
+                     bigquery.ArrayQueryParameter("d", "DATE", parts)])).result()
+        keep = set(parts)
+        rows = [r for r in table.rows if r[table.partition_field] in keep]
+        if rows:
+            bq.load_table_from_json(rows, table_id, job_config=job_config("WRITE_APPEND")).result()
+        return len(table.rows)
+
     by_part: dict[str, list] = {}
     for r in table.rows:
         by_part.setdefault(r[table.partition_field], []).append(r)
-    for p in table.partition_list():
+    for p in parts:
         rows = by_part.get(p, [])
         if rows:
             bq.load_table_from_json(rows, f"{table_id}${p.replace('-', '')}",
