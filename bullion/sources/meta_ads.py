@@ -6,7 +6,9 @@ each client's ad account to that system user.
 
 What lands (dataset <slug>_meta_ads):
   campaigns, adsets, ads, creatives   - current settings + creative copy and media links
-                                         (replaced whole each run; include paused/archived)
+                                         (replaced whole each run; include paused/archived;
+                                         Meta won't list deleted ones, but their results stay
+                                         in the insights tables with their names)
   ad_insights_daily                   - one row per ad per day: spend, reach, clicks,
                                          video watch, quality rankings, purchases, revenue
   ad_actions_daily                    - every action Meta reports (purchase, add_to_cart,
@@ -33,7 +35,7 @@ log = logging.getLogger(__name__)
 RESTATEMENT_DAYS = 28
 CHUNK_DAYS = 30
 PURCHASE_TYPES = ("omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase")
-ALL_STATUSES = json.dumps(["ACTIVE", "PAUSED", "DELETED", "ARCHIVED", "IN_PROCESS", "WITH_ISSUES",
+ALL_STATUSES = json.dumps(["ACTIVE", "PAUSED", "ARCHIVED", "IN_PROCESS", "WITH_ISSUES",
                            "CAMPAIGN_PAUSED", "ADSET_PAUSED", "PENDING_REVIEW", "DISAPPROVED",
                            "PREAPPROVED", "PENDING_BILLING_INFO"])
 
