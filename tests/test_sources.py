@@ -237,3 +237,41 @@ def test_with_meta_adds_columns():
     t = with_meta(TableData("x", [("date", "DATE")], [{"date": "2026-12-13"}], "date"), "acme", "2026-12-14T00:00:00Z")
     assert ("client_id", "STRING") in t.schema and t.rows[0]["client_id"] == "acme"
     assert t.partition_list() == ["2026-12-13"]
+
+
+class FakeResp:
+    def __init__(self, rows, status=200):
+        self.status_code, self._rows, self.text = status, rows, ""
+
+    def json(self):
+        return {"rows": self._rows}
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self.status_code)
+
+
+class FakeHttp:
+    def __init__(self):
+        self.bodies = []
+
+    def post(self, url, json=None, timeout=None):
+        self.bodies.append((url, json))
+        if json["dimensions"] == ["date"]:
+            return FakeResp([{"keys": ["2026-12-12"], "clicks": 5, "impressions": 100, "ctr": 0.05, "position": 8.2}])
+        return FakeResp([{"keys": ["sleep gummies", "https://sleepeq.co/"], "clicks": 2, "impressions": 30,
+                          "ctr": 0.07, "position": 4.0}])
+
+
+def test_gsc_api(make_ctx):
+    from bullion.sources import gsc_api
+    src = SOURCES["gsc_api"]()
+    src.http = FakeHttp()
+    ctx = make_ctx("gsc", {"source": "gsc_api", "site_url": "https://sleepeq.co/"})
+    t = by_name(src.fetch(ctx))
+    assert t["gsc_site_daily"].rows[0]["clicks"] == 5
+    assert len(t["gsc_query_page_daily"].rows) == 3  # one request per day in the window
+    assert "https%3A%2F%2Fsleepeq.co%2F" in src.http.bodies[0][0]
+    assert all(b["type"] == "web" for _, b in src.http.bodies)
+    for table in t.values():
+        check_schema(table)

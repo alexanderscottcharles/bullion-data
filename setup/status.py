@@ -51,7 +51,11 @@ def main():
             print(line)
             if placeholders:
                 print(f"      -> fill in {', '.join(placeholders)} in clients/{c.slug}.yaml")
-            if key in MANUAL:
+            if impl == "gsc_api":
+                print(f"      -> Search Console > Settings > Users and permissions > Add user: "
+                      f"bullion-runner@{project.project_id}.iam.gserviceaccount.com, permission Restricted. "
+                      f"Backfill once: python -m bullion.run --client {c.slug} --source gsc --days 480")
+            elif key in MANUAL:
                 print("      -> " + MANUAL[key].format(project=project.project_id, location=project.location, slug=c.slug))
 
 

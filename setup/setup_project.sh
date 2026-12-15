@@ -19,7 +19,7 @@ echo "==> Enabling APIs"
 gcloud services enable bigquery.googleapis.com bigquerydatatransfer.googleapis.com \
   bigquerystorage.googleapis.com run.googleapis.com cloudscheduler.googleapis.com \
   secretmanager.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-  storage.googleapis.com
+  storage.googleapis.com searchconsole.googleapis.com iamcredentials.googleapis.com
 
 echo "==> Service account for the nightly job"
 gcloud iam service-accounts describe "${JOB_SA}" >/dev/null 2>&1 || \
@@ -29,6 +29,10 @@ for ROLE in roles/bigquery.dataEditor roles/bigquery.jobUser roles/secretmanager
   gcloud projects add-iam-policy-binding "${PROJECT_ID}" --member="serviceAccount:${JOB_SA}" \
     --role="${ROLE}" --condition=None >/dev/null
 done
+
+echo "==> Let the job mint its own Search Console-scoped tokens (gsc_api source)"
+gcloud iam service-accounts add-iam-policy-binding "${JOB_SA}" \
+  --member="serviceAccount:${JOB_SA}" --role=roles/iam.serviceAccountTokenCreator >/dev/null
 
 echo "==> Search Console's export account (required before any client's GSC export works)"
 for ROLE in roles/bigquery.jobUser roles/bigquery.dataEditor; do

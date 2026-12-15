@@ -28,6 +28,11 @@ CATALOG = {
 }
 
 
+# Implementations a source key can switch to with `source:` in a client's YAML.
+ALTERNATES = {"gsc": ["gsc_api"], "subscriptions": ["vendor_export"], "reviews": ["vendor_export"],
+              "salience": ["vendor_export"]}
+
+
 def path_for(key: str, impl: str) -> str:
     """How a client's source gets in. A block with `source: vendor_export` is a job
     even if the key is normally something else."""
