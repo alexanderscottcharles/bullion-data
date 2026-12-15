@@ -14,11 +14,7 @@ sources:
   clarity:
     token_secret: clarity-token-sleepeq
   gsc:
-    # Bulk export wouldn't set up ("Cloud project does not exist"), so pull via the API.
-    # To switch back to the bulk export later: replace these two lines with
-    #   dataset: searchconsole_sleepeq
-    source: gsc_api
-    site_url: https://sleepeq.co/
+    dataset: searchconsole_sleepeq   # Search Console bulk export; requires the searchconsole_ prefix
   bing:
     site_url: https://sleepeq.co/
   google_ads:
