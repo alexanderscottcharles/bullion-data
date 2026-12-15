@@ -69,17 +69,24 @@ def existing_names(project):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("slug", nargs="?")
+    ap.add_argument("--client", help="same as the positional slug")
+    ap.add_argument("--source", help="only this source, e.g. shopify")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+    args.slug = args.slug or args.client
     project = load_project()
     have = set() if args.dry_run else existing_names(project)
 
     for c in load_clients(only=args.slug):
         for key in c.sources:
-            if c.impl_for(key) != key:
+            if c.impl_for(key) != key or (args.source and key != args.source):
                 continue
-            spec = transfer_params(project, c, key, c.settings(key)) if not args.dry_run else \
-                (("dry", {}) if key in {"shopify", "klaviyo", "google_ads", "merchant_center"} else None)
+            try:
+                spec = transfer_params(project, c, key, c.settings(key)) if not args.dry_run else \
+                    (("dry", {}) if key in {"shopify", "klaviyo", "google_ads", "merchant_center"} else None)
+            except Exception as e:  # usually a secret not stored yet
+                print(f"[{c.slug}] {key}: skipped, {type(e).__name__}: {e}")
+                continue
             if spec is None:
                 continue
             data_source, params = spec

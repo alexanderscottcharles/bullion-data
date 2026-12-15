@@ -23,8 +23,10 @@ MANUAL = {
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("slug", nargs="?")
+    ap.add_argument("--client", help="same as the positional slug")
     ap.add_argument("--offline", action="store_true")
     args = ap.parse_args()
+    args.slug = args.slug or args.client
     project = load_project()
     bq = None
     if not args.offline:

@@ -85,8 +85,10 @@ def grant_users(bq, project, client, dry_run):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("slug", nargs="?")
+    ap.add_argument("--client", help="same as the positional slug")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+    args.slug = args.slug or args.client
     project = load_project()
     bq = None if args.dry_run else bq_client(project)
     for client in load_clients(only=args.slug):
