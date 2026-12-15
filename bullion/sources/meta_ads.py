@@ -35,9 +35,13 @@ log = logging.getLogger(__name__)
 RESTATEMENT_DAYS = 28
 CHUNK_DAYS = 30
 PURCHASE_TYPES = ("omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase")
-ALL_STATUSES = json.dumps(["ACTIVE", "PAUSED", "ARCHIVED", "IN_PROCESS", "WITH_ISSUES",
-                           "CAMPAIGN_PAUSED", "ADSET_PAUSED", "PENDING_REVIEW", "DISAPPROVED",
-                           "PREAPPROVED", "PENDING_BILLING_INFO"])
+_BASE = ["ACTIVE", "PAUSED", "ARCHIVED", "IN_PROCESS", "WITH_ISSUES"]
+STATUSES = {  # each list endpoint accepts its own statuses; deleted objects aren't allowed
+    "campaigns": _BASE,
+    "adsets": _BASE + ["CAMPAIGN_PAUSED"],
+    "ads": _BASE + ["CAMPAIGN_PAUSED", "ADSET_PAUSED", "PENDING_REVIEW", "DISAPPROVED",
+                    "PREAPPROVED", "PENDING_BILLING_INFO"],
+}
 
 CAMPAIGN_FIELDS = ("id,name,objective,status,effective_status,buying_type,bid_strategy,daily_budget,"
                    "lifetime_budget,budget_remaining,special_ad_categories,start_time,stop_time,"
@@ -156,13 +160,19 @@ class MetaAds(Source):
                 except Unavailable as e:
                     log.warning("[%s] meta_ads breakdown %s unavailable: %s", ctx.client.slug, name, e)
 
-        filt = {"effective_status": ALL_STATUSES, "limit": 200}
-        campaigns = [self._flat(c, ["special_ad_categories"]) for c in
-                     paged(f"{acct}/campaigns", dict(filt, fields=CAMPAIGN_FIELDS), token)]
-        adsets = [self._flat(a, ["promoted_object", "targeting"]) for a in
-                  paged(f"{acct}/adsets", dict(filt, fields=ADSET_FIELDS), token)]
+        def listing(edge, fields):
+            """Everything not deleted; if Meta rejects the status filter, fall back to its default."""
+            try:
+                return list(paged(f"{acct}/{edge}", {"fields": fields, "limit": 200,
+                                                      "effective_status": json.dumps(STATUSES[edge])}, token))
+            except Unavailable as e:
+                log.warning("[%s] meta_ads %s status filter rejected (%s); using Meta's default", ctx.client.slug, edge, e)
+                return list(paged(f"{acct}/{edge}", {"fields": fields, "limit": 200}, token))
+
+        campaigns = [self._flat(c, ["special_ad_categories"]) for c in listing("campaigns", CAMPAIGN_FIELDS)]
+        adsets = [self._flat(a, ["promoted_object", "targeting"]) for a in listing("adsets", ADSET_FIELDS)]
         ads = []
-        for a in paged(f"{acct}/ads", dict(filt, fields=AD_FIELDS), token):
+        for a in listing("ads", AD_FIELDS):
             creative = (a.pop("creative", None) or {}).get("id")
             ads.append(dict(self._flat(a, []), creative_id=creative))
         creatives = [self._creative_row(c) for c in
